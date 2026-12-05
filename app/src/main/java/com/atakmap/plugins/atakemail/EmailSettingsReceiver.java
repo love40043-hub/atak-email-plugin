@@ -251,8 +251,27 @@ public class EmailSettingsReceiver extends DropDownReceiver
         pollStatusView = new TextView(ctx);
         pollStatusView.setTextColor(C_LABEL);
         pollStatusView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        pollStatusView.setPadding(dp(2), dp(2), dp(2), dp(6));
+        pollStatusView.setPadding(dp(2), dp(2), dp(2), dp(2));
         settingsZone.addView(pollStatusView);
+
+        Button refetchBtn = new Button(ctx);
+        refetchBtn.setText("重新拉取最近邮件");
+        refetchBtn.setAllCaps(false);
+        refetchBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        refetchBtn.setTextColor(Color.WHITE);
+        refetchBtn.setBackground(roundRect(C_FIELD, dp(6)));
+        refetchBtn.setPadding(dp(14), dp(4), dp(14), dp(4));
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(38));
+        rlp.topMargin = dp(2);
+        refetchBtn.setLayoutParams(rlp);
+        refetchBtn.setOnClickListener(v -> {
+            EmailChatBridge.resetCursor();
+            Toast.makeText(ctx, "已重置收信游标，正在拉取最近 20 封…",
+                    Toast.LENGTH_SHORT).show();
+            refreshPollStatus();
+        });
+        settingsZone.addView(refetchBtn);
 
         pollSpinner = spinner(POLL_LABELS);
         settingsZone.addView(labelledView("轮询间隔", pollSpinner));

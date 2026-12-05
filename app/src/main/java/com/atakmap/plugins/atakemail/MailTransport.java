@@ -35,6 +35,9 @@ public final class MailTransport {
 
     private static final String TAG = "AtakEmail.Transport";
 
+    /** 最近一次 IMAP 服务器返回的原始邮件数（含被解析跳过的），供状态行诊断。 */
+    public static volatile int lastRawCount = 0;
+
     /** 发送结果。 */
     public static final class Result {
         public final boolean ok;
@@ -184,6 +187,7 @@ public final class MailTransport {
             }
             UIDFolder uf = (UIDFolder) inbox;
             Message[] msgs = uf.getMessagesByUID(lastUid + 1, UIDFolder.MAXUID);
+            lastRawCount = msgs == null ? 0 : msgs.length;
             if (msgs == null) {
                 return out;
             }

@@ -11,8 +11,10 @@ import android.util.Log;
 import android.widget.Toast;
 
 import com.atakmap.android.chat.ChatDatabase;
+import com.atakmap.android.chat.ChatManagerMapComponent;
 import com.atakmap.android.chat.GeoChatConnector;
 import com.atakmap.android.contact.Contact;
+import com.atakmap.android.contact.ContactConnectorManager;
 import com.atakmap.android.contact.Contacts;
 import com.atakmap.android.contact.GroupContact;
 import com.atakmap.android.contact.IndividualContact;
@@ -91,6 +93,7 @@ public final class EmailChatBridge {
     });
 
     private BroadcastReceiver pluginRx;
+    private ContactConnectorManager.ContactConnectorHandler pluginHandler;
     private boolean installed;
     private boolean polling;
     private long lastUid;
@@ -156,6 +159,25 @@ public final class EmailChatBridge {
         return lastPollOk;
     }
 
+    /**
+     * 清除 IMAP 增量游标，下一轮按首装口径补拉最近 {@link #HISTORY_LIMIT} 封。
+     * 用于旧版本残留游标导致历史邮件被增量查询跳过的情况。
+     */
+    public static void resetCursor() {
+        if (instance == null) {
+            return;
+        }
+        instance.lastUid = 0;
+        if (EmailPrefs.inst() != null) {
+            EmailPrefs.inst().edit().remove(PREF_LAST_UID).apply();
+        }
+        lastPollStatus = "正在重新拉取最近邮件…";
+        lastPollOk = true;
+        if (instance.installed && EmailPrefs.autoReceive()) {
+            instance.pollOnce();
+        }
+    }
+
     private void applyState() {
         if (EmailPrefs.enabled()) {
             install();
@@ -173,6 +195,7 @@ public final class EmailChatBridge {
         }
         installed = true;
         registerPluginReceiver();
+        registerContactHandler();
         syncContacts();
         startPolling();
         Log.i(TAG, "installed");
@@ -185,6 +208,7 @@ public final class EmailChatBridge {
         installed = false;
         stopPolling();
         unregisterPluginReceiver();
+        unregisterContactHandler();
         detachConnectors();
         Log.i(TAG, "uninstalled");
     }
@@ -242,6 +266,87 @@ public final class EmailChatBridge {
             AtakBroadcast.getInstance().unregisterReceiver(rx);
         } catch (Throwable t) {
             Log.w(TAG, "unregister: " + t.getMessage());
+        }
+    }
+
+    /**
+     * 自注册一个处理 {@code connector.plugin} 的连接器处理器。
+     *
+     * <p>ATAK 原生只给 geochat / 电话 / 短信等类型注册了处理器，没有 plugin 类型；
+     * 联系人带 PluginConnector 时，点击走连接器管理器找不到处理器就会无反应。
+     * 这里兜底：收到 plugin 类型的发起请求时，直接打开对应的原生单聊会话。</p>
+     */
+    private void registerContactHandler() {
+        try {
+            pluginHandler = new ContactConnectorManager.ContactConnectorHandler() {
+                @Override
+                public String getDescription() {
+                    return "ATAK Email plugin chat";
+                }
+
+                @Override
+                public String getName() {
+                    return "Email";
+                }
+
+                @Override
+                public boolean isSupported(String type) {
+                    return PluginConnector.CONNECTOR_TYPE.equals(type);
+                }
+
+                @Override
+                public boolean hasFeature(ContactConnectorManager.ConnectorFeature feature) {
+                    return false;
+                }
+
+                @Override
+                public Object getFeature(String uid,
+                                         ContactConnectorManager.ConnectorFeature feature,
+                                         String a, String b) {
+                    return null;
+                }
+
+                @Override
+                public boolean handleContact(String type, String uid, String connStr) {
+                    if (TextUtils.isEmpty(uid)) {
+                        return false;
+                    }
+                    try {
+                        ChatManagerMapComponent cm = ChatManagerMapComponent.getInstance();
+                        if (cm != null) {
+                            cm.openConversation(uid, true);
+                            return true;
+                        }
+                    } catch (Throwable t) {
+                        Log.w(TAG, "open conv: " + t.getMessage());
+                    }
+                    return false;
+                }
+            };
+            ContactConnectorManager mgr = CotMapComponent.getInstance()
+                    .getContactConnectorMgr();
+            if (mgr != null) {
+                mgr.addContactHandler(pluginHandler);
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "register contact handler: " + t.getMessage());
+        }
+    }
+
+    private void unregisterContactHandler() {
+        ContactConnectorManager.ContactConnectorHandler h = pluginHandler;
+        pluginHandler = null;
+        if (h == null) {
+            return;
+        }
+        try {
+            ContactConnectorManager mgr = CotMapComponent.getInstance()
+                    .getContactConnectorMgr();
+            if (mgr != null) {
+                mgr.removeContactHandler(h);
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "unregister contact handler: " + t.getMessage());
         }
     }
 
@@ -506,7 +611,10 @@ public final class EmailChatBridge {
             }
             if (list == null || list.isEmpty()) {
                 lastPollOk = true;
-                lastPollStatus = "已连接，无新邮件";
+                int raw = MailTransport.lastRawCount;
+                lastPollStatus = raw > 0
+                        ? "已连接，" + raw + " 封正文为空已跳过"
+                        : "已连接，无新邮件";
                 return;
             }
             long maxUid = baseUid;

@@ -1,0 +1,8 @@
+密钥库文件
+signing\atak-cn.jks
+
+别名
+atakcn
+
+密码
+库口令和密钥口令都是 atakcn2026

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">邮件</string>
+    <string name="plugin_name">ATAK 邮件插件</string>
+    <string name="plugin_description">通过邮箱在两台 ATAK 之间点对点收发文字消息，不需要 TAK 服务器。在插件设置页里填写邮箱、服务器和授权码即可。</string>
+</resources>

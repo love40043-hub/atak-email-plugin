@@ -20,9 +20,12 @@ import javax.mail.internet.MimeMessage;
 import javax.mail.internet.MimeMultipart;
 import javax.mail.internet.MimeUtility;
 
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 
 /**
@@ -183,6 +186,10 @@ public final class MailTransport {
         Store store = session.getStore(ssl ? "imaps" : "imap");
         store.connect(host.trim(), port, user, pass);
 
+        // 163/QQ 等邮箱风控要求登录后先发 IMAP ID 上报客户端标识，
+        // 否则进入收件箱时返回 "Unsafe Login"。失败不阻断收信。
+        sendImapId(store);
+
         List<MailMessage> out = new ArrayList<>();
         Folder inbox = null;
         try {
@@ -236,6 +243,66 @@ public final class MailTransport {
             }
         }
         return out;
+    }
+
+    /**
+     * 登录后发送 IMAP {@code ID} 命令上报客户端标识。
+     *
+     * <p>163/QQ 等邮箱在未收到 ID 时把新客户端判为不安全，SELECT/EXAMINE 直接返回
+     * "Unsafe Login"。这里通过反射拿到底层 {@code IMAPProtocol} 调用其 {@code id} 方法；
+     * 任何反射或协议异常都只记日志，不影响后续收信流程。</p>
+     */
+    private static void sendImapId(Store store) {
+        Object proto = null;
+        try {
+            Class<?> storeCls = Class.forName("com.sun.mail.imap.IMAPStore");
+            if (!storeCls.isInstance(store)) {
+                return;
+            }
+            Method getProto = storeCls.getDeclaredMethod("getFolderStoreProtocol");
+            getProto.setAccessible(true);
+            proto = getProto.invoke(store);
+            if (proto == null) {
+                return;
+            }
+            Map<String, String> id = new HashMap<>();
+            id.put("name", "ATAK-Email");
+            id.put("version", "0.1.0");
+            id.put("vendor", "BG6KYT");
+            id.put("contact", userSafe());
+            Method idMethod = proto.getClass().getMethod("id", Map.class);
+            idMethod.invoke(proto, id);
+            Log.i(TAG, "IMAP ID sent");
+        } catch (Throwable t) {
+            Log.w(TAG, "IMAP ID skipped: " + t.getMessage());
+        } finally {
+            // 把借走的 store 连接归还连接池；否则后续打开文件夹时库会另建一条
+            // 未带 IMAP ID 的新连接，再次被 163 判为 Unsafe Login。
+            if (proto != null) {
+                releaseStoreProtocol(store, proto);
+            }
+        }
+    }
+
+    /** 反射归还 store 协议连接到连接池。 */
+    private static void releaseStoreProtocol(Store store, Object proto) {
+        try {
+            Class<?> storeCls = Class.forName("com.sun.mail.imap.IMAPStore");
+            Class<?> protoCls = Class.forName("com.sun.mail.imap.protocol.IMAPProtocol");
+            Method rel = storeCls.getDeclaredMethod("releaseStoreProtocol", protoCls);
+            rel.setAccessible(true);
+            rel.invoke(store, proto);
+        } catch (Throwable t) {
+            Log.w(TAG, "release store protocol skipped: " + t.getMessage());
+        }
+    }
+
+    private static String userSafe() {
+        try {
+            return EmailPrefs.myEmail();
+        } catch (Throwable ignored) {
+            return "";
+        }
     }
 
     /** 解析单封邮件：优先信封头还原呼号 / id，缺信封则降级纯文本。 */

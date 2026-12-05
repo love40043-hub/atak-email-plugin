@@ -37,6 +37,8 @@ public final class MailTransport {
 
     /** 最近一次 IMAP 服务器返回的原始邮件数（含被解析跳过的），供状态行诊断。 */
     public static volatile int lastRawCount = 0;
+    /** 最近一次打开的文件夹邮件总数（供状态行判断是文件夹真空还是 UID 查询兼容问题）。 */
+    public static volatile int lastFolderCount = -1;
 
     /** 发送结果。 */
     public static final class Result {
@@ -156,8 +158,12 @@ public final class MailTransport {
         String user = EmailPrefs.myEmail();
         String pass = EmailPrefs.authCode();
 
-        if (TextUtils.isEmpty(host) || TextUtils.isEmpty(user) || TextUtils.isEmpty(pass)) {
-            return new ArrayList<>();
+        List<String> missing = new ArrayList<>();
+        if (TextUtils.isEmpty(host)) missing.add("IMAP 主机");
+        if (TextUtils.isEmpty(user)) missing.add("邮箱地址");
+        if (TextUtils.isEmpty(pass)) missing.add("授权码");
+        if (!missing.isEmpty()) {
+            throw new IllegalArgumentException("未填写：" + String.join("、", missing));
         }
 
         Properties p = new Properties();
@@ -182,18 +188,34 @@ public final class MailTransport {
         try {
             inbox = store.getFolder("INBOX");
             inbox.open(Folder.READ_ONLY);
-            if (!(inbox instanceof UIDFolder)) {
-                return out;
+            lastFolderCount = inbox.getMessageCount();
+            Message[] msgs;
+            UIDFolder uf = inbox instanceof UIDFolder ? (UIDFolder) inbox : null;
+            if (uf != null) {
+                msgs = uf.getMessagesByUID(lastUid + 1, UIDFolder.MAXUID);
+                // 部分邮箱 / android-mail 对 UID 区间查询兼容不佳：首装或重置后 UID 命中为空，
+                // 回退全量取最近邮件，由上层按 Message-ID 去重。
+                if ((msgs == null || msgs.length == 0) && lastUid <= 0) {
+                    msgs = inbox.getMessages();
+                }
+            } else {
+                msgs = inbox.getMessages();
             }
-            UIDFolder uf = (UIDFolder) inbox;
-            Message[] msgs = uf.getMessagesByUID(lastUid + 1, UIDFolder.MAXUID);
             lastRawCount = msgs == null ? 0 : msgs.length;
             if (msgs == null) {
                 return out;
             }
+            // 全量回退时只保留最近 HISTORY_LIMIT 封，避免一次灌入全部旧邮件。
+            int limit = 20;
+            if (msgs.length > limit) {
+                Message[] tail = new Message[limit];
+                System.arraycopy(msgs, msgs.length - limit, tail, 0, limit);
+                msgs = tail;
+            }
             for (Message m : msgs) {
                 try {
-                    MailMessage mm = parseMessage(m, uf.getUID(m));
+                    long uid = uf == null ? 0L : uf.getUID(m);
+                    MailMessage mm = parseMessage(m, uid);
                     if (mm != null) {
                         out.add(mm);
                     }

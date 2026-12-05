@@ -442,6 +442,23 @@ public final class EmailChatBridge {
         }
     }
 
+    /** 设置页地址簿条目直接打开与该联系人的原生单聊（绕开列表连接器按钮链路）。 */
+    public static void openChat(String uid) {
+        if (instance == null || TextUtils.isEmpty(uid)) {
+            return;
+        }
+        try {
+            Contacts contacts = Contacts.getInstance();
+            Contact c = contacts == null ? null : contacts.getContactByUuid(uid);
+            ChatManagerMapComponent cm = ChatManagerMapComponent.getInstance();
+            if (c instanceof IndividualContact && cm != null) {
+                cm.openConversation((IndividualContact) c, true);
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "openChat: " + t.getMessage());
+        }
+    }
+
     /** 设置页删除地址后，把对应 ATAK 联系人一并移除。 */
     public static void removeEntry(String uid) {
         if (instance == null || TextUtils.isEmpty(uid)) {
@@ -606,16 +623,22 @@ public final class EmailChatBridge {
             } catch (Throwable t) {
                 String msg = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
                 lastPollOk = false;
-                lastPollStatus = "IMAP 错误：" + truncate(msg, 60);
+                String host = EmailPrefs.imapHost();
+                String who = EmailPrefs.myEmail();
+                String where = TextUtils.isEmpty(host) ? "（IMAP 主机未填）"
+                        : "（" + host + " / " + who + "）";
+                lastPollStatus = "IMAP 错误：" + truncate(msg, 50) + where;
                 Log.w(TAG, "imap poll: " + msg);
                 return;
             }
             if (list == null || list.isEmpty()) {
                 lastPollOk = true;
                 int raw = MailTransport.lastRawCount;
+                int total = MailTransport.lastFolderCount;
+                String tail = total >= 0 ? "（收件箱共 " + total + " 封）" : "";
                 lastPollStatus = raw > 0
-                        ? "已连接，" + raw + " 封正文为空已跳过"
-                        : "已连接，无新邮件";
+                        ? "已连接，" + raw + " 封正文为空已跳过" + tail
+                        : "已连接，无新邮件" + tail;
                 return;
             }
             long maxUid = baseUid;

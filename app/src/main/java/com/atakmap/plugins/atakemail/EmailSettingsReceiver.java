@@ -7,6 +7,7 @@ import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.text.Editable;
 import android.text.InputType;
+import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -361,7 +362,10 @@ public class EmailSettingsReceiver extends DropDownReceiver
                     Toast.LENGTH_SHORT).show();
         });
 
-        myEmailField.addTextChangedListener(saver(v -> EmailPrefs.setMyEmail(v)));
+        myEmailField.addTextChangedListener(saver(v -> {
+            EmailPrefs.setMyEmail(v);
+            applyPresets(v);
+        }));
         myNameField.addTextChangedListener(saver(v -> EmailPrefs.setMyName(v)));
         hostField.addTextChangedListener(saver(v -> {
             if (protoSmtp) {
@@ -457,11 +461,35 @@ public class EmailSettingsReceiver extends DropDownReceiver
         int poll = EmailPrefs.pollInterval();
         pollSpinner.setSelection(indexOf(POLL_VALUES, poll));
 
+        applyPresets(EmailPrefs.myEmail());
         protoSmtp = true;
         bindServerFields();
         updateTabs();
 
         loading = false;
+    }
+
+    /** 邮箱已填但服务器主机留空时，按域名自动带出 SMTP/IMAP 预设；手填过的不覆盖。 */
+    private void applyPresets(String email) {
+        if (TextUtils.isEmpty(email) || !email.contains("@")) {
+            return;
+        }
+        if (EmailPrefs.smtpHost().trim().isEmpty()) {
+            MailPresets.Server s = MailPresets.smtp(email);
+            if (s != null) {
+                EmailPrefs.setSmtpHost(s.host);
+                EmailPrefs.setSmtpPort(s.port);
+                EmailPrefs.setSmtpSecurity(s.security);
+            }
+        }
+        if (EmailPrefs.imapHost().trim().isEmpty()) {
+            MailPresets.Server s = MailPresets.imap(email);
+            if (s != null) {
+                EmailPrefs.setImapHost(s.host);
+                EmailPrefs.setImapPort(s.port);
+                EmailPrefs.setImapSecurity(s.security);
+            }
+        }
     }
 
     /** 把当前协议那一组配置填进输入框。 */
@@ -592,6 +620,13 @@ public class EmailSettingsReceiver extends DropDownReceiver
             texts.addView(name);
             texts.addView(mail);
 
+            TextView chat = new TextView(ctx);
+            chat.setText("聊");
+            chat.setTextColor(C_ACCENT);
+            chat.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            chat.setPadding(dp(12), dp(2), dp(12), dp(2));
+            chat.setOnClickListener(v -> EmailChatBridge.openChat(e.uid));
+
             TextView del = new TextView(ctx);
             del.setText("×");
             del.setTextColor(0xFFEF9A9A);
@@ -600,6 +635,7 @@ public class EmailSettingsReceiver extends DropDownReceiver
             del.setOnClickListener(v -> confirmDelete(e));
 
             row.addView(texts);
+            row.addView(chat);
             row.addView(del);
             row.setOnClickListener(v -> editEntry(e));
             bookList.addView(row);

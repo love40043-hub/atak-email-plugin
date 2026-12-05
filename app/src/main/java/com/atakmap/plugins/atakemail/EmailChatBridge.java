@@ -291,7 +291,8 @@ public final class EmailChatBridge {
 
                 @Override
                 public boolean isSupported(String type) {
-                    return PluginConnector.CONNECTOR_TYPE.equals(type);
+                    return PluginConnector.CONNECTOR_TYPE.equals(type)
+                            || GeoChatConnector.CONNECTOR_TYPE.equals(type);
                 }
 
                 @Override

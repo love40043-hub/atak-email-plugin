@@ -28,11 +28,15 @@ public final class AtakEmailMapComponent extends DropDownMapComponent {
         filter.addAction(EmailSettingsReceiver.SHOW_SETTINGS);
         registerDropDownReceiver(settingsReceiver, filter);
 
+        // 邮件 ↔ 原生会话桥：按总开关状态挂接 / 卸载收发链路。
+        EmailChatBridge.attach(view != null ? view.getContext() : context, view);
+
         Log.i(TAG, "email plugin initialized, enabled=" + EmailPrefs.enabled());
     }
 
     @Override
     protected void onDestroyImpl(Context context, MapView view) {
+        EmailChatBridge.detach();
         if (settingsReceiver != null) {
             settingsReceiver.dispose();
             settingsReceiver = null;

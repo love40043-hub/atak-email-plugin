@@ -152,6 +152,15 @@ public final class AddressBook {
         return null;
     }
 
+    /** 取邮箱 @ 前的前缀，作为缺省呼号。 */
+    public static String prefixOf(String email) {
+        if (email == null) {
+            return "";
+        }
+        int at = email.indexOf('@');
+        return at > 0 ? email.substring(0, at) : email;
+    }
+
     /** 给没有 ATAK 联系人的邮箱生成稳定 uid，保证会话不因重启而分身。 */
     public static String syntheticUid(String email) {
         String norm = email == null ? "" : email.trim().toLowerCase(Locale.US);

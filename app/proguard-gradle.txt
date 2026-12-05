@@ -77,3 +77,11 @@
 -keep class * implements gov.tak.api.plugin.IPlugin { *; }
 -keep class * extends com.atak.plugins.impl.AbstractPlugin { *; }
 -dontwarn android.bluetooth.**
+
+# JavaMail / activation：provider 与 MIME 解析器靠反射加载，整体保留
+-keep class javax.mail.** { *; }
+-keep class com.sun.mail.** { *; }
+-keep class javax.activation.** { *; }
+-dontwarn javax.mail.**
+-dontwarn com.sun.mail.**
+-dontwarn javax.activation.**

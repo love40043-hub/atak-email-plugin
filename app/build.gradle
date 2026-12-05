@@ -118,7 +118,8 @@ android {
 
     packagingOptions {
         resources {
-            excludes += ['META-INF/INDEX.LIST']
+            excludes += ['META-INF/INDEX.LIST', 'META-INF/LICENSE.md',
+                    'META-INF/LICENSE', 'META-INF/NOTICE.md', 'META-INF/NOTICE']
         }
         jniLibs.useLegacyPackaging true
     }
@@ -157,4 +158,6 @@ dependencies {
     if (atakMainJar.exists()) {
         compileOnly files(atakMainJar)
     }
+    // 邮件协议与 MIME 解析（Android 裁剪版 JavaMail）：处理 Base64/QP、UTF-8/GB2312 头与正文。
+    implementation 'com.sun.mail:android-mail:1.6.7'
 }

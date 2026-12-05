@@ -329,6 +329,7 @@ public class EmailSettingsReceiver extends DropDownReceiver
             }
             EmailPrefs.setEnabled(checked);
             refreshEnabledState();
+            EmailChatBridge.refresh();
             Toast.makeText(ctx,
                     checked ? "邮件插件已启用" : "邮件插件已关闭",
                     Toast.LENGTH_SHORT).show();

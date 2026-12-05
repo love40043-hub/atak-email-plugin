@@ -662,6 +662,7 @@ public class EmailSettingsReceiver extends DropDownReceiver
                     String source = entry != null ? entry.source : AddressBook.SOURCE_MANUAL;
                     AddressBook.upsert(new AddressBook.Entry(uid, mail, call, source));
                     renderAddressBook();
+                    EmailChatBridge.syncAddressBook();
                 })
                 .setNegativeButton("取消", null)
                 .show();
@@ -674,6 +675,7 @@ public class EmailSettingsReceiver extends DropDownReceiver
                 .setPositiveButton("删除", (d, w) -> {
                     AddressBook.remove(e.uid);
                     renderAddressBook();
+                    EmailChatBridge.removeEntry(e.uid);
                 })
                 .setNegativeButton("取消", null)
                 .show();

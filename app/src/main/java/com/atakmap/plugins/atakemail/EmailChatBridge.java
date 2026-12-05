@@ -65,6 +65,8 @@ public final class EmailChatBridge {
     /** 默认轮询间隔（秒）：设置为 0 时用这个值。 */
     private static final int DEFAULT_POLL_SECONDS = 12;
     private static final int MAX_DEDUP = 500;
+    /** 首装 / 游标重置时，最多补拉最近多少封历史邮件。 */
+    private static final int HISTORY_LIMIT = 20;
 
     private static EmailChatBridge instance;
 
@@ -304,6 +306,28 @@ public final class EmailChatBridge {
         }
     }
 
+    /** 设置页增删地址后，重新同步 ATAK 联系人列表。 */
+    public static void syncAddressBook() {
+        if (instance != null && instance.installed) {
+            instance.syncContacts();
+        }
+    }
+
+    /** 设置页删除地址后，把对应 ATAK 联系人一并移除。 */
+    public static void removeEntry(String uid) {
+        if (instance == null || TextUtils.isEmpty(uid)) {
+            return;
+        }
+        try {
+            Contacts contacts = Contacts.getInstance();
+            if (contacts != null) {
+                contacts.removeContactByUuid(uid);
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "removeEntry: " + t.getMessage());
+        }
+    }
+
     private IndividualContact upsertContact(AddressBook.Entry e, String callsign) {
         try {
             Contacts contacts = Contacts.getInstance();
@@ -317,11 +341,13 @@ public final class EmailChatBridge {
                 if (TextUtils.isEmpty(ic.getName()) || ic.getName().equals(e.uid)) {
                     ic.setName(name);
                 }
+                markMetaContact(ic);
                 attachPluginConnector(ic);
                 return ic;
             }
             IndividualContact ic = new IndividualContact(e.uid, name);
             ic.setName(name);
+            markMetaContact(ic);
             attachPluginConnector(ic);
             GroupContact group = ensureGroup();
             if (group != null) {
@@ -333,6 +359,18 @@ public final class EmailChatBridge {
         } catch (Throwable t) {
             Log.w(TAG, "upsertContact: " + t.getMessage());
             return null;
+        }
+    }
+
+    /**
+     * 标记为「非位置型」联系人：绕过联系人面板的 FOV 视野过滤与未读过滤。
+     * 邮件联系人没有地图坐标，不置此标记会被列表隐藏（参照聊天广播联系人做法）。
+     */
+    private void markMetaContact(IndividualContact ic) {
+        try {
+            ic.getExtras().putBoolean("metaGroup", true);
+        } catch (Throwable t) {
+            Log.w(TAG, "mark meta: " + t.getMessage());
         }
     }
 
@@ -404,21 +442,8 @@ public final class EmailChatBridge {
         if (!EmailPrefs.autoReceive()) {
             return;
         }
-        // 首装基线：游标为 0 时只记录当前最大 UID，不把历史邮件灌进会话。
-        if (lastUid <= 0) {
-            io.submit(() -> {
-                long latest = MailTransport.latestUid();
-                if (latest >= 0) {
-                    lastUid = latest;
-                    if (EmailPrefs.inst() != null) {
-                        EmailPrefs.inst().edit().putLong(PREF_LAST_UID, latest).apply();
-                    }
-                    Log.i(TAG, "IMAP 基线建立，lastUid=" + latest);
-                }
-            });
-            return;
-        }
         final long baseUid = lastUid;
+        final boolean firstRun = baseUid <= 0;
         io.submit(() -> {
             List<MailMessage> list;
             try {
@@ -436,10 +461,15 @@ public final class EmailChatBridge {
                     maxUid = mm.serverUid;
                 }
             }
-            final List<MailMessage> pending = new ArrayList<>(list);
+            // 首装补拉历史：只取最近 HISTORY_LIMIT 封，避免一次灌入全部旧邮件。
+            List<MailMessage> pending = new ArrayList<>(list);
+            if (firstRun && pending.size() > HISTORY_LIMIT) {
+                pending = pending.subList(pending.size() - HISTORY_LIMIT, pending.size());
+            }
+            final List<MailMessage> toHandle = pending;
             final long newUid = maxUid;
             ui.post(() -> {
-                for (MailMessage mm : pending) {
+                for (MailMessage mm : toHandle) {
                     handleInbound(mm);
                 }
             });

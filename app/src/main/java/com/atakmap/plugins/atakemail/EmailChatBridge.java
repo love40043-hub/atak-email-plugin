@@ -11,6 +11,7 @@ import android.util.Log;
 import android.widget.Toast;
 
 import com.atakmap.android.chat.ChatDatabase;
+import com.atakmap.android.chat.GeoChatConnector;
 import com.atakmap.android.contact.Contact;
 import com.atakmap.android.contact.Contacts;
 import com.atakmap.android.contact.GroupContact;
@@ -20,6 +21,7 @@ import com.atakmap.android.cot.CotMapComponent;
 import com.atakmap.android.ipc.AtakBroadcast;
 import com.atakmap.android.maps.MapView;
 import com.atakmap.comms.CotDispatcher;
+import com.atakmap.comms.NetConnectString;
 import com.atakmap.coremap.cot.event.CotDetail;
 import com.atakmap.coremap.cot.event.CotEvent;
 import com.atakmap.coremap.cot.event.CotPoint;
@@ -68,6 +70,13 @@ public final class EmailChatBridge {
     /** 首装 / 游标重置时，最多补拉最近多少封历史邮件。 */
     private static final int HISTORY_LIMIT = 20;
 
+    /**
+     * 占位回环端口：GeoChat 连接器指向这里，仅用于让 ATAK 把联系人识别为
+     * 「可聊天对象」并在点击时打开原生单聊。出站消息由 PluginConnector 广播
+     * 接管、不走 UDP，因此这里不需要真正监听该端口。
+     */
+    private static final int CHAT_PORT = 18091;
+
     private static EmailChatBridge instance;
 
     private final Context context;
@@ -85,6 +94,10 @@ public final class EmailChatBridge {
     private boolean installed;
     private boolean polling;
     private long lastUid;
+
+    /** 最近一次轮询状态（供设置页回显）：成功条数 / 错误摘要。 */
+    private static volatile String lastPollStatus = "尚未轮询";
+    private static volatile boolean lastPollOk = true;
 
     /** 出站去重（messageId）。 */
     private final Set<String> seenOut = new LinkedHashSet<>();
@@ -134,9 +147,19 @@ public final class EmailChatBridge {
         }
     }
 
+    /** 设置页读取最近一次收信状态。 */
+    public static String pollStatus() {
+        return lastPollStatus;
+    }
+
+    public static boolean pollOk() {
+        return lastPollOk;
+    }
+
     private void applyState() {
         if (EmailPrefs.enabled()) {
             install();
+            startPolling();
         } else {
             uninstall();
         }
@@ -379,8 +402,31 @@ public final class EmailChatBridge {
             if (!ic.hasConnector(PluginConnector.CONNECTOR_TYPE)) {
                 ic.addConnector(new PluginConnector(CONNECTOR_ACTION));
             }
+            ensureGeoChatConnector(ic);
         } catch (Throwable t) {
             Log.w(TAG, "attach connector: " + t.getMessage());
+        }
+    }
+
+    /**
+     * 补一个 ATAK 原生识别的 GeoChat 连接器。
+     *
+     * <p>只有 {@code connector.plugin} 时，联系人列表点击会交给连接器管理器找
+     * 「plugin 类型 handler」，而 ATAK 没有注册该 handler，结果点不开单聊；
+     * 挂上 {@code connector.geochat} 后点击走 {@code GeoChatConnectorHandler}
+     * 打开原生会话窗口。出站发送仍由 PluginConnector 广播接管，UDP 只是占位。</p>
+     */
+    private void ensureGeoChatConnector(IndividualContact ic) {
+        try {
+            if (ic == null || ic.hasConnector(GeoChatConnector.CONNECTOR_TYPE)) {
+                return;
+            }
+            GeoChatConnector gc = new GeoChatConnector(
+                    new NetConnectString("udp", "127.0.0.1", CHAT_PORT));
+            gc.setCallsign(ic.getName());
+            ic.addConnector(gc);
+        } catch (Throwable t) {
+            Log.w(TAG, "geochat connector: " + t.getMessage());
         }
     }
 
@@ -404,6 +450,9 @@ public final class EmailChatBridge {
                     IndividualContact ic = (IndividualContact) c;
                     if (ic.hasConnector(PluginConnector.CONNECTOR_TYPE)) {
                         ic.removeConnector(PluginConnector.CONNECTOR_TYPE);
+                    }
+                    if (ic.hasConnector(GeoChatConnector.CONNECTOR_TYPE)) {
+                        ic.removeConnector(GeoChatConnector.CONNECTOR_TYPE);
                     }
                 }
             }
@@ -449,10 +498,15 @@ public final class EmailChatBridge {
             try {
                 list = MailTransport.pollImap(baseUid);
             } catch (Throwable t) {
-                Log.w(TAG, "imap poll: " + t.getMessage());
+                String msg = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
+                lastPollOk = false;
+                lastPollStatus = "IMAP 错误：" + truncate(msg, 60);
+                Log.w(TAG, "imap poll: " + msg);
                 return;
             }
             if (list == null || list.isEmpty()) {
+                lastPollOk = true;
+                lastPollStatus = "已连接，无新邮件";
                 return;
             }
             long maxUid = baseUid;
@@ -468,6 +522,8 @@ public final class EmailChatBridge {
             }
             final List<MailMessage> toHandle = pending;
             final long newUid = maxUid;
+            lastPollOk = true;
+            lastPollStatus = "上次拉取 " + toHandle.size() + " 封";
             ui.post(() -> {
                 for (MailMessage mm : toHandle) {
                     handleInbound(mm);

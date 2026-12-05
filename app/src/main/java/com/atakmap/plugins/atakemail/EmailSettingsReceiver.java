@@ -83,6 +83,7 @@ public class EmailSettingsReceiver extends DropDownReceiver
     private Button tabImap;
     private Button testButton;
     private TextView testResult;
+    private TextView pollStatusView;
     private TextView bookEmpty;
     private TextView tipDisabled;
     private Spinner secSpinner;
@@ -246,6 +247,12 @@ public class EmailSettingsReceiver extends DropDownReceiver
         // ===== 收信
         settingsZone.addView(section("收信"));
         autoReceiveSwitch = addSwitchRow(settingsZone, "自动收信", "常驻拉取新邮件");
+
+        pollStatusView = new TextView(ctx);
+        pollStatusView.setTextColor(C_LABEL);
+        pollStatusView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        pollStatusView.setPadding(dp(2), dp(2), dp(2), dp(6));
+        settingsZone.addView(pollStatusView);
 
         pollSpinner = spinner(POLL_LABELS);
         settingsZone.addView(labelledView("轮询间隔", pollSpinner));
@@ -422,6 +429,7 @@ public class EmailSettingsReceiver extends DropDownReceiver
         myNameField.setText(EmailPrefs.myName());
 
         autoReceiveSwitch.setChecked(EmailPrefs.autoReceive());
+        refreshPollStatus();
         whitelistSwitch.setChecked(EmailPrefs.whitelistOnly());
         attachGeoSwitch.setChecked(EmailPrefs.attachGeo());
         showGeoSwitch.setChecked(EmailPrefs.showGeoInBody());
@@ -469,6 +477,17 @@ public class EmailSettingsReceiver extends DropDownReceiver
         // 子项依赖：主开关关掉后，正文坐标没有意义，弱化但不禁止编辑。
         boolean geo = attachGeoSwitch.isChecked();
         showGeoSwitch.setAlpha(geo ? 1f : 0.45f);
+    }
+
+    // ================================================================== 轮询状态
+
+    private void refreshPollStatus() {
+        if (pollStatusView == null) {
+            return;
+        }
+        String s = EmailChatBridge.pollStatus();
+        pollStatusView.setText("收信状态：" + s);
+        pollStatusView.setTextColor(EmailChatBridge.pollOk() ? C_LABEL : C_ERR);
     }
 
     // ================================================================== 自检

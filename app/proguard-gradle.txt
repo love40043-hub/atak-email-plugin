@@ -67,11 +67,13 @@
 ################################################################################
 ################################################################################
 
--repackageclasses atakplugin.aprsfeed
+-repackageclasses atakplugin.atakemail
 
 ################################################################################
-## Rules specific to APRS-IS Feed plugin (com.atakmap.plugins.aprsfeed)
+## Rules specific to ATAK Email plugin (com.atakmap.plugins.atakemail)
 ################################################################################
 
--keep class com.atakmap.plugins.aprsfeed.** { *; }
+-keep class com.atakmap.plugins.atakemail.** { *; }
+-keep class * implements gov.tak.api.plugin.IPlugin { *; }
+-keep class * extends com.atak.plugins.impl.AbstractPlugin { *; }
 -dontwarn android.bluetooth.**

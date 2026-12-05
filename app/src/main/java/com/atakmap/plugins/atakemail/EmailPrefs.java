@@ -2,6 +2,7 @@ package com.atakmap.plugins.atakemail;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.preference.PreferenceManager;
 
 /**
  * 插件设置持久化。
@@ -19,6 +20,10 @@ public final class EmailPrefs {
     public static final String SEC_NONE = "无";
 
     private static SharedPreferences sp;
+    private static Context ctx;
+
+    /** ATAK 原生"自我邮箱"在默认 SharedPreferences 里的键（反编译自 CotMapComponent）。 */
+    private static final String NATIVE_EMAIL_KEY = "saEmailAddress";
 
     private EmailPrefs() {
     }
@@ -27,6 +32,7 @@ public final class EmailPrefs {
         if (context == null) {
             return;
         }
+        ctx = context;
         if (sp == null) {
             sp = context.getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE);
         }
@@ -34,6 +40,11 @@ public final class EmailPrefs {
 
     private static SharedPreferences p() {
         return sp;
+    }
+
+    /** ATAK 自身的默认 prefs（与原生"呼叫符號首選項"同一文件）。 */
+    private static SharedPreferences atakPrefs() {
+        return ctx == null ? null : PreferenceManager.getDefaultSharedPreferences(ctx);
     }
 
     /** 供同包内的地址簿等类直接读写原始键值。 */
@@ -55,12 +66,29 @@ public final class EmailPrefs {
 
     // ------------------------------------------------------------------ 身份
 
+    /**
+     * 本机发件人邮箱。优先取 ATAK 原生"發佈選擇的電子郵件"（{@code saEmailAddress}），
+     * 原生为空时回退插件私有缓存，兼容旧版本安装。
+     */
     public static String myEmail() {
+        SharedPreferences ap = atakPrefs();
+        if (ap != null) {
+            String nativeMail = ap.getString(NATIVE_EMAIL_KEY, null);
+            if (nativeMail != null && !nativeMail.trim().isEmpty()) {
+                return nativeMail.trim();
+            }
+        }
         return getStr("my_email", "");
     }
 
+    /** 写入本机邮箱：同时落原生 {@code saEmailAddress} 与插件私有缓存。 */
     public static void setMyEmail(String v) {
-        putStr("my_email", v);
+        String s = v == null ? "" : v.trim();
+        putStr("my_email", s);
+        SharedPreferences ap = atakPrefs();
+        if (ap != null) {
+            ap.edit().putString(NATIVE_EMAIL_KEY, s).apply();
+        }
     }
 
     public static String myName() {

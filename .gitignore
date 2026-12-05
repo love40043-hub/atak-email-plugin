@@ -64,3 +64,6 @@ Thumbs.db
 # local compile scratch (JVM smoke builds)
 build_tmp/
 
+# 签名材料（密钥库、口令说明）绝不入库
+signing/
+.takdev/aars/

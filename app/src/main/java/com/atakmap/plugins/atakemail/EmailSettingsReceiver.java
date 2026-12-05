@@ -84,6 +84,7 @@ public class EmailSettingsReceiver extends DropDownReceiver
     private Button testButton;
     private TextView testResult;
     private TextView bookEmpty;
+    private TextView tipDisabled;
     private Spinner secSpinner;
     private Spinner pollSpinner;
     private TextView protoHint;
@@ -175,6 +176,14 @@ public class EmailSettingsReceiver extends DropDownReceiver
         master.addView(masterText);
         master.addView(enableSwitch);
         root.addView(master);
+
+        // 关闭状态下不禁用任何输入：用户需要能先把服务器和授权码填好再打开开关。
+        tipDisabled = new TextView(ctx);
+        tipDisabled.setText("插件当前已关闭：下面填写的配置会保存，但不会开始收信或接管发送。");
+        tipDisabled.setTextColor(0xFFFFB74D);
+        tipDisabled.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        tipDisabled.setPadding(dp(2), dp(2), dp(2), dp(6));
+        root.addView(tipDisabled);
 
         root.addView(divider());
 
@@ -454,13 +463,11 @@ public class EmailSettingsReceiver extends DropDownReceiver
 
     private void refreshEnabledState() {
         boolean on = enableSwitch.isChecked();
-        setEnabledDeep(settingsZone, on);
-        enableSwitch.setEnabled(true);
+        tipDisabled.setVisibility(on ? View.GONE : View.VISIBLE);
 
-        // 关掉主开关时，正文坐标子项必须跟着置灰
-        boolean geo = on && attachGeoSwitch.isChecked();
-        showGeoSwitch.setEnabled(geo);
-        showGeoSwitch.setAlpha(geo ? 1f : 0.4f);
+        // 子项依赖：主开关关掉后，正文坐标没有意义，弱化但不禁止编辑。
+        boolean geo = attachGeoSwitch.isChecked();
+        showGeoSwitch.setAlpha(geo ? 1f : 0.45f);
     }
 
     // ================================================================== 自检
@@ -858,17 +865,6 @@ public class EmailSettingsReceiver extends DropDownReceiver
             return v > 0 ? v : def;
         } catch (Exception e) {
             return def;
-        }
-    }
-
-    private static void setEnabledDeep(View v, boolean on) {
-        v.setEnabled(on);
-        v.setAlpha(on ? 1f : 0.4f);
-        if (v instanceof ViewGroup) {
-            ViewGroup g = (ViewGroup) v;
-            for (int i = 0; i < g.getChildCount(); i++) {
-                setEnabledDeep(g.getChildAt(i), on);
-            }
         }
     }
 

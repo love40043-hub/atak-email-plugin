@@ -165,32 +165,39 @@ public final class MailProbe {
         Socket socket = null;
         try {
             boolean ssl = EmailPrefs.SEC_SSL.equals(security);
+            boolean starttls = EmailPrefs.SEC_STARTTLS.equals(security);
             socket = openPlain(host, port);
-            BufferedReader in = reader(socket);
-            Writer out = writer(socket);
+            BufferedReader in;
+            Writer out;
+            String greet;
 
-            String greet = readLine(in);
-            if (greet == null || !greet.toUpperCase(Locale.US).startsWith("* OK")) {
-                return Result.fail("服务器未返回 * OK：" + brief(greet));
+            if (ssl) {
+                // IMAPS：TCP 直连后必须先完成 TLS 握手，握手完成服务器才发 * OK；
+                // 握手前在明文通道 readLine 会一直阻塞到读超时（被误报成“连接超时”）。
+                socket = upgrade(socket, host, port);
+                in = reader(socket);
+                out = writer(socket);
+                greet = readLine(in);
+            } else {
+                // 明文 / STARTTLS：先读明文 banner，必要时再升级。
+                in = reader(socket);
+                out = writer(socket);
+                greet = readLine(in);
+                if (starttls) {
+                    send(out, "a0 STARTTLS");
+                    String st = readUntilTag(in, "a0");
+                    if (!st.startsWith("a0 OK")) {
+                        return Result.fail("服务器不支持 STARTTLS：" + brief(st));
+                    }
+                    socket = upgrade(socket, host, port);
+                    in = reader(socket);
+                    out = writer(socket);
+                    greet = readLine(in);
+                }
             }
 
-            if (!ssl && EmailPrefs.SEC_STARTTLS.equals(security)) {
-                send(out, "a0 STARTTLS");
-                String st = readUntilTag(in, "a0");
-                if (!st.startsWith("a0 OK")) {
-                    return Result.fail("服务器不支持 STARTTLS：" + brief(st));
-                }
-                socket = upgrade(socket, host, port);
-                in = reader(socket);
-                out = writer(socket);
-            } else if (ssl) {
-                socket = upgrade(socket, host, port);
-                in = reader(socket);
-                out = writer(socket);
-                String g2 = readLine(in);
-                if (g2 == null || !g2.toUpperCase(Locale.US).startsWith("* OK")) {
-                    return Result.fail("TLS 后未收到 * OK：" + brief(g2));
-                }
+            if (greet == null || !greet.toUpperCase(Locale.US).startsWith("* OK")) {
+                return Result.fail("服务器未返回 * OK：" + brief(greet));
             }
 
             send(out, "a1 LOGIN " + quote(user) + " " + quote(pass));

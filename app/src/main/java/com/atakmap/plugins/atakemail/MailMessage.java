@@ -37,6 +37,21 @@ public final class MailMessage {
     /** 入站：原始 Message-ID 头，辅助去重。 */
     public String messageIdHeader;
 
+    // ---- 坐标（0.3）。hasGeo=false 表示无位置：不编造、不填 0,0。
+    /** 是否携带有效坐标。 */
+    public boolean hasGeo = false;
+    public double lat;
+    public double lon;
+    public double hae;
+    public double ce;
+    public double le;
+    /** 位置来源：gnss / last_known。 */
+    public String geoSrc;
+    /** 位置采样时间（epoch 毫秒）。 */
+    public long geoTs;
+    /** 位置距发送时刻的秒数，0 表示实时。 */
+    public int geoAge;
+
     public MailMessage() {
     }
 
@@ -67,6 +82,18 @@ public final class MailMessage {
             o.put("type", "chat");
             o.put("ts", ts);
             o.put("body", body == null ? "" : body);
+            if (hasGeo) {
+                JSONObject g = new JSONObject();
+                g.put("lat", lat);
+                g.put("lon", lon);
+                g.put("hae", hae);
+                g.put("ce", ce);
+                g.put("le", le);
+                g.put("src", geoSrc == null ? "gnss" : geoSrc);
+                g.put("ts", geoTs);
+                g.put("age", geoAge);
+                o.put("geo", g);
+            }
         } catch (Exception ignored) {
         }
         return o.toString();
@@ -86,6 +113,24 @@ public final class MailMessage {
             m.toEmail = o.optString("to", "");
             m.body = o.optString("body", "");
             m.ts = o.optLong("ts", System.currentTimeMillis());
+            JSONObject g = o.optJSONObject("geo");
+            if (g != null) {
+                double glat = g.optDouble("lat", Double.NaN);
+                double glon = g.optDouble("lon", Double.NaN);
+                if (Double.isFinite(glat) && Double.isFinite(glon)
+                        && Math.abs(glat) > 1e-6 && Math.abs(glon) > 1e-6
+                        && glat >= -90 && glat <= 90 && glon >= -180 && glon <= 180) {
+                    m.hasGeo = true;
+                    m.lat = glat;
+                    m.lon = glon;
+                    m.hae = g.optDouble("hae", 0d);
+                    m.ce = g.optDouble("ce", 8d);
+                    m.le = g.optDouble("le", 12d);
+                    m.geoSrc = g.optString("src", "gnss");
+                    m.geoTs = g.optLong("ts", m.ts);
+                    m.geoAge = g.optInt("age", 0);
+                }
+            }
             return m;
         } catch (Exception e) {
             return null;

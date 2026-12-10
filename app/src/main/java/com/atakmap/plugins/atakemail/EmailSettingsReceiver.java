@@ -29,8 +29,11 @@ import com.atakmap.android.contact.Contacts;
 import com.atakmap.android.contact.IndividualContact;
 import com.atakmap.android.dropdown.DropDown;
 import com.atakmap.android.dropdown.DropDownReceiver;
+import com.atakmap.android.gui.ImportFileBrowserDialog;
 import com.atakmap.android.maps.MapView;
 
+import java.io.File;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -57,8 +60,16 @@ public class EmailSettingsReceiver extends DropDownReceiver
     private static final int C_LINE = 0xFF3A3A3A;
 
     private static final String[] SEC_OPTIONS = {"SSL", "STARTTLS", "无"};
-    private static final String[] POLL_LABELS = {"实时", "30 秒", "1 分钟", "5 分钟", "15 分钟"};
-    private static final int[] POLL_VALUES = {0, 30, 60, 300, 900};
+
+    private static final String[] FETCH_MODE_LABELS = {"按邮件数量", "按最近天数"};
+    private static final String[] FETCH_MODE_VALUES = {
+            EmailPrefs.FETCH_MODE_COUNT, EmailPrefs.FETCH_MODE_DAYS
+    };
+
+    private static final String[] POLL_LABELS = {"实时（12 秒）", "30 秒", "1 分钟", "2 分钟", "5 分钟"};
+    private static final int[] POLL_VALUES = {0, 30, 60, 120, 300};
+    private static final String[] STALE_LABELS = {"不过期", "1 分钟", "5 分钟", "15 分钟", "30 分钟"};
+    private static final int[] STALE_VALUES = {0, 60, 300, 900, 1800};
 
     private final MapView mapView;
     private final Context ctx;
@@ -68,7 +79,6 @@ public class EmailSettingsReceiver extends DropDownReceiver
     private LinearLayout bookList;
 
     private Switch enableSwitch;
-    private Switch autoReceiveSwitch;
     private Switch attachGeoSwitch;
     private Switch showGeoSwitch;
     private Switch whitelistSwitch;
@@ -89,6 +99,11 @@ public class EmailSettingsReceiver extends DropDownReceiver
     private TextView tipDisabled;
     private Spinner secSpinner;
     private Spinner pollSpinner;
+    private Spinner staleSpinner;
+    private Spinner fetchModeSpinner;
+    private EditText fetchValueField;
+    private TextView fetchValueLabel;
+    private TextView fetchHint;
     private TextView protoHint;
 
     private boolean protoSmtp = true;
@@ -224,7 +239,7 @@ public class EmailSettingsReceiver extends DropDownReceiver
 
         authField = field("邮箱授权码，不是登录密码",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        settingsZone.addView(labelled("授权码", authField));
+        settingsZone.addView(authRow());
 
         testButton = new Button(ctx);
         testButton.setText("测试连接");
@@ -247,13 +262,37 @@ public class EmailSettingsReceiver extends DropDownReceiver
 
         // ===== 收信
         settingsZone.addView(section("收信"));
-        autoReceiveSwitch = addSwitchRow(settingsZone, "自动收信", "常驻拉取新邮件");
 
         pollStatusView = new TextView(ctx);
         pollStatusView.setTextColor(C_LABEL);
         pollStatusView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         pollStatusView.setPadding(dp(2), dp(2), dp(2), dp(2));
         settingsZone.addView(pollStatusView);
+
+        // 收信间隔：自动收新邮件的轮询频率（仅增量收新，不拉历史）。
+        pollSpinner = spinner(POLL_LABELS);
+        settingsZone.addView(labelledView("收信间隔", pollSpinner));
+
+        // 拉取范围：按封数 / 按天数
+        fetchModeSpinner = spinner(FETCH_MODE_LABELS);
+        settingsZone.addView(labelledView("拉取范围", fetchModeSpinner));
+
+        LinearLayout fetchRow = new LinearLayout(ctx);
+        fetchRow.setOrientation(LinearLayout.VERTICAL);
+        fetchValueLabel = new TextView(ctx);
+        fetchValueLabel.setTextColor(C_LABEL);
+        fetchValueLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        fetchValueLabel.setPadding(dp(2), 0, 0, dp(3));
+        fetchValueField = field("20", InputType.TYPE_CLASS_NUMBER);
+        fetchRow.addView(fetchValueLabel);
+        fetchRow.addView(fetchValueField);
+        settingsZone.addView(fetchRow);
+
+        fetchHint = new TextView(ctx);
+        fetchHint.setTextColor(C_LABEL);
+        fetchHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        fetchHint.setPadding(0, 0, 0, dp(6));
+        settingsZone.addView(fetchHint);
 
         Button refetchBtn = new Button(ctx);
         refetchBtn.setText("重新拉取最近邮件");
@@ -268,20 +307,14 @@ public class EmailSettingsReceiver extends DropDownReceiver
         refetchBtn.setLayoutParams(rlp);
         refetchBtn.setOnClickListener(v -> {
             EmailChatBridge.resetCursor();
-            Toast.makeText(ctx, "已重置收信游标，正在拉取最近 20 封…",
+            String desc = EmailPrefs.FETCH_MODE_DAYS.equals(EmailPrefs.fetchMode())
+                    ? "最近 " + EmailPrefs.fetchDays() + " 天"
+                    : "最近 " + EmailPrefs.fetchCount() + " 封";
+            Toast.makeText(ctx, "已重置收信游标，正在拉取" + desc + "…",
                     Toast.LENGTH_SHORT).show();
             refreshPollStatus();
         });
         settingsZone.addView(refetchBtn);
-
-        pollSpinner = spinner(POLL_LABELS);
-        settingsZone.addView(labelledView("轮询间隔", pollSpinner));
-        TextView pollHint = new TextView(ctx);
-        pollHint.setText("选「实时」约每 12 秒拉一次；间隔越大越省电");
-        pollHint.setTextColor(C_LABEL);
-        pollHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        pollHint.setPadding(0, 0, 0, dp(6));
-        settingsZone.addView(pollHint);
 
         whitelistSwitch = addSwitchRow(settingsZone, "只收白名单", "仅处理地址簿内的发件人");
 
@@ -290,6 +323,9 @@ public class EmailSettingsReceiver extends DropDownReceiver
         attachGeoSwitch = addSwitchRow(settingsZone, "附带坐标", "消息里带上当前位置");
         showGeoSwitch = addSwitchRow(settingsZone, "正文显示坐标",
                 "关闭后对方仍能看到地图落点，但邮件正文不带坐标文字");
+
+        staleSpinner = spinner(STALE_LABELS);
+        settingsZone.addView(labelledView("落点保留时长", staleSpinner));
 
         maxLenField = field("2000", InputType.TYPE_CLASS_NUMBER);
         settingsZone.addView(labelled("单封字数上限", maxLenField));
@@ -417,11 +453,58 @@ public class EmailSettingsReceiver extends DropDownReceiver
             }
         });
 
-        autoReceiveSwitch.setOnCheckedChangeListener((b, c) -> {
-            if (!loading) {
-                EmailPrefs.setAutoReceive(c);
+        staleSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View view, int pos, long id) {
+                if (loading) {
+                    return;
+                }
+                EmailPrefs.setMarkerStaleSeconds(STALE_VALUES[pos]);
+            }
+
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) {
             }
         });
+
+        fetchModeSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View view, int pos, long id) {
+                if (loading) {
+                    return;
+                }
+                EmailPrefs.setFetchMode(FETCH_MODE_VALUES[pos]);
+                refreshFetchValueField();
+                applyFetchModeUi();
+            }
+
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) {
+            }
+        });
+        fetchValueField.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (loading) {
+                    return;
+                }
+                int n = parseInt(s == null ? "" : s.toString(), 0);
+                if (EmailPrefs.FETCH_MODE_DAYS.equals(EmailPrefs.fetchMode())) {
+                    EmailPrefs.setFetchDays(n);
+                } else {
+                    EmailPrefs.setFetchCount(n);
+                }
+            }
+        });
+
         whitelistSwitch.setOnCheckedChangeListener((b, c) -> {
             if (!loading) {
                 EmailPrefs.setWhitelistOnly(c);
@@ -451,15 +534,36 @@ public class EmailSettingsReceiver extends DropDownReceiver
         myEmailField.setText(EmailPrefs.myEmail());
         myNameField.setText(EmailPrefs.myName());
 
-        autoReceiveSwitch.setChecked(EmailPrefs.autoReceive());
         refreshPollStatus();
         whitelistSwitch.setChecked(EmailPrefs.whitelistOnly());
         attachGeoSwitch.setChecked(EmailPrefs.attachGeo());
         showGeoSwitch.setChecked(EmailPrefs.showGeoInBody());
         maxLenField.setText(String.valueOf(EmailPrefs.maxLen()));
 
-        int poll = EmailPrefs.pollInterval();
-        pollSpinner.setSelection(indexOf(POLL_VALUES, poll));
+        int fetchPos = EmailPrefs.FETCH_MODE_DAYS.equals(EmailPrefs.fetchMode()) ? 1 : 0;
+        fetchModeSpinner.setSelection(fetchPos);
+        refreshFetchValueField();
+        applyFetchModeUi();
+
+        int pollSec = EmailPrefs.pollInterval();
+        int pollPos = 0;
+        for (int i = 0; i < POLL_VALUES.length; i++) {
+            if (POLL_VALUES[i] == pollSec) {
+                pollPos = i;
+                break;
+            }
+        }
+        pollSpinner.setSelection(pollPos);
+
+        int staleSec = EmailPrefs.markerStaleSeconds();
+        int stalePos = 0;
+        for (int i = 0; i < STALE_VALUES.length; i++) {
+            if (STALE_VALUES[i] == staleSec) {
+                stalePos = i;
+                break;
+            }
+        }
+        staleSpinner.setSelection(stalePos);
 
         applyPresets(EmailPrefs.myEmail());
         protoSmtp = true;
@@ -526,6 +630,24 @@ public class EmailSettingsReceiver extends DropDownReceiver
         showGeoSwitch.setAlpha(geo ? 1f : 0.45f);
     }
 
+    /** 按当前拉取模式回填数值框（临时屏蔽回写，避免串到另一模式）。 */
+    private void refreshFetchValueField() {
+        boolean days = EmailPrefs.FETCH_MODE_DAYS.equals(EmailPrefs.fetchMode());
+        loading = true;
+        fetchValueField.setText(String.valueOf(
+                days ? EmailPrefs.fetchDays() : EmailPrefs.fetchCount()));
+        loading = false;
+    }
+
+    /** 按当前拉取模式更新标签与提示文案。 */
+    private void applyFetchModeUi() {
+        boolean days = EmailPrefs.FETCH_MODE_DAYS.equals(EmailPrefs.fetchMode());
+        fetchValueLabel.setText(days ? "拉取天数（天）" : "拉取数量（封）");
+        fetchHint.setText(days
+                ? "只保留最近 N 天内的邮件（1–30）；无日期的邮件保留"
+                : "首装 / 重置游标时补拉最近 N 封（1–200）");
+    }
+
     // ================================================================== 轮询状态
 
     private void refreshPollStatus() {
@@ -584,7 +706,13 @@ public class EmailSettingsReceiver extends DropDownReceiver
 
     private void renderAddressBook() {
         bookList.removeAllViews();
-        List<AddressBook.Entry> list = AddressBook.load();
+        List<AddressBook.Entry> all = AddressBook.load();
+        List<AddressBook.Entry> list = new java.util.ArrayList<>();
+        for (AddressBook.Entry e : all) {
+            if (e.isPinned()) {
+                list.add(e);
+            }
+        }
         bookEmpty.setVisibility(list.isEmpty() ? View.VISIBLE : View.GONE);
 
         for (AddressBook.Entry e : list) {
@@ -731,7 +859,7 @@ public class EmailSettingsReceiver extends DropDownReceiver
                         Toast.makeText(ctx, "邮箱格式不对", Toast.LENGTH_SHORT).show();
                         return;
                     }
-                    String call = callField.getText().toString().trim();
+                    String call = AddressBook.normalizeCall(callField.getText().toString());
                     String uid = entry != null ? entry.uid : AddressBook.syntheticUid(mail);
                     String source = entry != null ? entry.source : AddressBook.SOURCE_MANUAL;
                     AddressBook.upsert(new AddressBook.Entry(uid, mail, call, source));
@@ -837,6 +965,118 @@ public class EmailSettingsReceiver extends DropDownReceiver
         lp.bottomMargin = dp(8);
         e.setLayoutParams(lp);
         return e;
+    }
+
+    private LinearLayout authRow() {
+        LinearLayout box = new LinearLayout(ctx);
+        box.setOrientation(LinearLayout.VERTICAL);
+
+        TextView tv = new TextView(ctx);
+        tv.setText("授权码");
+        tv.setTextColor(C_LABEL);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        tv.setPadding(dp(2), 0, 0, dp(3));
+
+        LinearLayout row = new LinearLayout(ctx);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+
+        LinearLayout.LayoutParams fLp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        fLp.rightMargin = dp(8);
+        authField.setLayoutParams(fLp);
+
+        Button readBtn = new Button(ctx);
+        readBtn.setText("读取TXT");
+        readBtn.setAllCaps(false);
+        readBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        readBtn.setTextColor(Color.WHITE);
+        readBtn.setBackground(roundRect(C_FIELD, dp(6)));
+        readBtn.setPadding(dp(14), dp(4), dp(14), dp(4));
+        LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(44));
+        readBtn.setLayoutParams(bLp);
+        readBtn.setOnClickListener(v -> pickAuthFromTxt());
+
+        row.addView(authField);
+        row.addView(readBtn);
+        box.addView(tv);
+        box.addView(row);
+        return box;
+    }
+
+    /** 拉起 ATAK 原生文件浏览器，从下载目录选一个 .txt 读授权码。 */
+    private void pickAuthFromTxt() {
+        File startDir = android.os.Environment.getExternalStoragePublicDirectory(
+                android.os.Environment.DIRECTORY_DOWNLOADS);
+        ImportFileBrowserDialog.show(
+                "选择授权码文本",
+                startDir.getAbsolutePath(),
+                new String[]{"txt"},
+                new ImportFileBrowserDialog.DialogDismissed() {
+                    @Override
+                    public void onFileSelected(File f) {
+                        readAuthFile(f);
+                    }
+
+                    @Override
+                    public void onDialogClosed() {
+                    }
+                },
+                ctx);
+    }
+
+    private void readAuthFile(File f) {
+        if (f == null) {
+            return;
+        }
+        new Thread(() -> {
+            String raw;
+            try (java.io.InputStream in = new java.io.FileInputStream(f)) {
+                java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[4096];
+                int n;
+                while ((n = in.read(buf)) != -1) {
+                    out.write(buf, 0, n);
+                }
+                raw = new String(out.toByteArray(), StandardCharsets.UTF_8);
+            } catch (Throwable t) {
+                mapView.post(() -> Toast.makeText(ctx,
+                        "读取失败：" + t.getClass().getSimpleName(),
+                        Toast.LENGTH_SHORT).show());
+                return;
+            }
+            final String code = cleanAuthCode(raw);
+            mapView.post(() -> {
+                if (code.isEmpty()) {
+                    Toast.makeText(ctx, "文件里没识别到可用授权码",
+                            Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                authField.setText(code);
+                EmailPrefs.setAuthCode(code);
+                Toast.makeText(ctx, "已填入授权码（" + code.length() + " 位）",
+                        Toast.LENGTH_SHORT).show();
+            });
+        }, "atak-email-auth-read").start();
+    }
+
+    /** 清洗 TXT 内容：去 BOM / 空白 / 包裹引号，冒号前缀只取冒号后段。 */
+    static String cleanAuthCode(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String s = raw.replace("\uFEFF", "");
+        s = s.replaceAll("\\s+", "");
+        s = s.replaceAll("^[\"'“”‘’「」]+", "");
+        s = s.replaceAll("[\"'“”‘’「」]+$", "");
+        for (String sep : new String[]{":", "："}) {
+            int i = s.lastIndexOf(sep);
+            if (i >= 0) {
+                s = s.substring(i + 1);
+            }
+        }
+        return s;
     }
 
     private LinearLayout labelled(String label, View control) {

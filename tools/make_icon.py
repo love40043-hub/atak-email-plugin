@@ -20,6 +20,10 @@ SS = 6  # 超采样倍数
 
 INK = (31, 31, 31)
 WHITE = (255, 255, 255)
+# 落点背板青色（与插件强调色一致）。
+CYAN = (37, 217, 217)
+# 落点背板蓝色（备用对比）。
+BLUE = (66, 165, 245)
 
 FONT_CANDIDATES = [
     r"C:\Windows\Fonts\arialbd.ttf",
@@ -99,6 +103,27 @@ def make_app_icon(size):
     return base.resize((size, size), Image.LANCZOS)
 
 
+def make_marker(size, bg, fg, back_ratio=0.86, glyph_ratio=0.78):
+    """地图落点专用图标。bg=None 表示透明无底；否则为圆角背板颜色。
+
+    back_ratio: 背板占画布边长比例（<1 时四周留透明边，底板比图形小一圈）。
+    glyph_ratio: 信封图形占画布边长比例。
+    """
+    S = size * SS
+    base = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    if bg is not None:
+        d = ImageDraw.Draw(base)
+        bw = int(S * back_ratio)
+        x0 = (S - bw) // 2
+        y0 = (S - bw) // 2
+        d.rounded_rectangle([x0, y0, x0 + bw - 1, y0 + bw - 1], radius=int(bw * 0.24), fill=bg + (255,))
+    glyph = draw_glyph(size, fg, None, hollow_at=False)
+    g = glyph.resize((int(S * glyph_ratio), int(S * glyph_ratio)), Image.LANCZOS)
+    off = ((S - g.width) // 2, (S - g.height) // 2)
+    base.alpha_composite(g, dest=off)
+    return base.resize((size, size), Image.LANCZOS)
+
+
 def main():
     for folder, size in DENSITIES.items():
         out = os.path.join(ROOT, folder)
@@ -106,6 +131,11 @@ def main():
 
         app_icon = make_app_icon(size)
         app_icon.save(os.path.join(out, "ic_atakemail.png"))
+
+        # 地图落点对比图：透明无底 / 青色背板 / 蓝色背板（背板内缩一圈）。
+        make_marker(size, None, INK).save(os.path.join(out, "ic_marker_clear.png"))
+        make_marker(size, CYAN, INK).save(os.path.join(out, "ic_marker_cyan.png"))
+        make_marker(size, BLUE, INK).save(os.path.join(out, "ic_marker_blue.png"))
 
         bar = draw_glyph(size, WHITE, None, hollow_at=True)
         bar.save(os.path.join(out, "ic_atakemail_toolbar.png"))

@@ -20,6 +20,8 @@ public final class AddressBook {
 
     public static final String SOURCE_ATAK = "atak";
     public static final String SOURCE_MANUAL = "manual";
+    /** 收到陌生发件人邮件自动建档：仅作会话/回复映射，不挂常驻联系人列表。 */
+    public static final String SOURCE_AUTO = "auto";
 
     private static final String KEY = "address_book";
 
@@ -38,6 +40,11 @@ public final class AddressBook {
 
         public boolean isManual() {
             return SOURCE_MANUAL.equals(source);
+        }
+
+        /** 常驻联系人列表：手动添加或原生同步的对端；auto 临时映射不进列表。 */
+        public boolean isPinned() {
+            return !SOURCE_AUTO.equals(source);
         }
     }
 
@@ -175,5 +182,17 @@ public final class AddressBook {
         } catch (Exception e) {
             return "mail-" + Math.abs(norm.hashCode());
         }
+    }
+
+    /** 清洗呼号：去首尾空白与成对包裹的双引号。 */
+    public static String normalizeCall(String s) {
+        if (s == null) {
+            return "";
+        }
+        String v = s.trim();
+        while (v.length() >= 2 && v.startsWith("\"") && v.endsWith("\"")) {
+            v = v.substring(1, v.length() - 1).trim();
+        }
+        return v;
     }
 }

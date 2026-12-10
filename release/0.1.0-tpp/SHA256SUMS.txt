@@ -1,0 +1,3 @@
+be41cf4b9870bc6edfd07d9d5d093c2628d5ff25336a16032b7ca4055e2ef386  ATAK-Email-Plugin-0.1.0-civ-5.6.0-source-clean.zip
+
+700363d12a9ecdd8920ea64383b1123e2d829373334a9d3ccdc96d3967cc6aed  ATAK-Plugin-Email-0.1.0-civ-release.apk

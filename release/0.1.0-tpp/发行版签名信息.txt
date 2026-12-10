@@ -1,0 +1,39 @@
+ATAK 邮件插件 0.1.0 — 发行版签名信息（提交 TAK.gov / TPP 插件白名单时用这一组值）
+==============================
+
+包名            com.atakmap.plugins.atakemail
+版本            0.1.0   versionCode 1100
+适用 ATAK       ATAK-CIV 5.6.0（minSdk 21 / targetSdk 34 / compileSdk 36）
+产物            ATAK-Plugin-Email-0.1.0-civ-release.apk
+源码归档        ATAK-Email-Plugin-0.1.0-civ-5.6.0-source-clean.zip
+
+证书主体        CN=BG6KYT, OU=APRS-IS Feed Plugin, O=love40043-hub, L=Zhengzhou, ST=Henan, C=CN
+密钥库          D:\Doubao\APRS-IS-Feed-keys\release-keystore.jks（PKCS12，别名 aprsfeed，RSA 3072，10000 天）
+指纹口令        见仓库根 keystore.properties（不入库；请与 jks 一起离线备份）
+
+SHA-256（推荐填这个）
+32:39:FB:F5:6A:04:D2:F4:9F:B8:EF:6D:1D:63:BB:3A:EB:7E:15:A5:33:D7:73:EC:E8:20:F5:BE:E8:49:93:18
+
+SHA-1
+B9:B2:7E:2A:F5:17:D6:9C:98:30:94:A1:4C:B7:CC:E0:29:84:02:0B
+
+MD5
+23:F5:9E:14:F3:59:E3:42:27:7D:2F:26:8D:4C:3B:81
+
+签名方案        v1(JAR signing) + v2(APK Signature Scheme v2)；v3 / v4 未启用
+对齐            zipalign 4 字节对齐校验通过（exit 0）
+
+说明
+- 本邮件插件复用与 APRS-IS Feed 插件同一套发行证书（同一发行身份）；
+  TPP 白名单按这把证书的 SHA-256 绑定，两个插件可共用该身份。
+- 这个密钥库必须长期保管：白名单绑定的是这份证书，换密钥等于换插件身份；
+  与旧签名包不能互相覆盖安装，换签名需先卸载旧版。
+- 证书主体 OU 沿用 APRS 插件登记名（APRS-IS Feed Plugin）；如 TPP 要求按本插件
+  单独登记主体，需另行生成同 CA 体系的新证书并重新登记白名单指纹。
+
+本机另存的自签密钥库（不随提交包分发，仅供自己设备日常调试）
+------------------------------------------------------------
+  密钥库      signing/atak-cn.jks（别名 atakcn，已在 .gitignore / 源码归档中剔除）
+  证书主体    CN=ATAK-CN, OU=Local, O=ATAK-CN, L=Beijing, ST=Beijing, C=CN
+  SHA-256     8F:B6:02:AD:1C:42:35:35:7D:8D:5F:00:11:A3:6A:80:21:AD:A7:80:E4:63:54:2B:3B:8E:E7:10:EC:D3:74:4A
+  说明        与发行证书签名不同，二者不能互相覆盖安装；换签名需先卸载旧版。

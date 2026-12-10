@@ -1,0 +1,104 @@
+ATAK 邮件插件 0.1.0 — TPP 源码包独立重建校验记录
+================================================
+
+校验目的：确认 `source-clean.zip` 剥离密钥库、SDK 二进制与构建产物后，在全新目录
+仅补入 SDK 依赖即可独立构建出可安装的 release 包。
+
+## 1. 解压与补依赖
+
+- 解压 `ATAK-Email-Plugin-0.1.0-civ-5.6.0-source-clean.zip` 到全新临时目录
+  `D:\Doubao\tmp\email-tpp-verify\ATAK-Email-Plugin\`。
+- 源码包内不含 SDK 二进制，按 ATAK 插件常规做法补入：
+  - `app/libs/atak-civ/main.jar`（32,669,768 字节，compileOnly）
+  - `app/libs/atak-civ/android_keystore`（SDK demo 签名库）
+  - `local.properties`（仅 `sdk.dir=D:\Android\sdk`，不含任何口令）
+- 源码包内不含 `keystore.properties` 与发行 jks；独立重建目录无发行密钥，
+  release 签名自动回落 SDK demo 证书（仅用于验证源码可构建，不代表交付包签名）。
+
+## 2. 独立重建结果
+
+命令：`gradlew clean assembleCivRelease --no-daemon
+-Dorg.gradle.jvmargs=-Xmx2048m -Datak.proguard.mapping=<空映射占位>`
+
+- 结果：`BUILD SUCCESSFUL in 1m 24s`，47 actionable tasks（45 executed, 2 up-to-date），无 error。
+- 重建产物：`ATAK-Plugin-Email-0.1.0-tpc-5.6.0-civ-release.apk`，399,339 字节。
+- `aapt2 dump badging`：
+  - 包名 `com.atakmap.plugins.atakemail`
+  - `versionCode=1100`，`versionName='0.1.0 (tpc) - [5.6.0]'`
+  - minSdk 21 / targetSdk 34 / compileSdk 36
+- 证书（重建树回落 demo）：主体 `O=WinTec Arrowmaker`，SHA-256
+  `ccb0994def1e512877a02bf84ef1099ebae3d156dd78e638b77f5c31c9ac7234`。
+  注：交付归档包已另用发行证书重签，见第 7 节。
+
+## 3. 独立重建与本机基线包对比（demo 阶段）
+
+> 下表是源码可构建性验证时的基线对比；交付归档包的签名与体积以第 7 节为准。
+
+| 项 | 本机基线包（demo 阶段） | 独立重建包 |
+| --- | --- | --- |
+| 文件名 | ATAK-Plugin-Email-0.1.0-civ-release.apk | ATAK-Plugin-Email-0.1.0-tpc-5.6.0-civ-release.apk |
+| 体积 | 399,407 字节 | 399,339 字节 |
+| versionCode | 1100 | 1100 |
+| versionName | 0.1.0 (1cae607a) - [5.6.0] | 0.1.0 (tpc) - [5.6.0] |
+| 签名证书 | 交付包已重签为发行证书（CN=BG6KYT…，见第 7 节） | 重建树回落 demo（O=WinTec Arrowmaker） |
+
+体积差 68 字节、versionName 标签不同，仅源于版本元数据：本机工程有 git 提交
+`1cae607a`；独立重建目录无 `.git`，VCS 标签回退为 `tpc`。代码、资源一致；
+交付包签名见第 7 节。
+
+## 4. 归档排除项复查（源码包内应为空）
+
+解包清单复查，以下内容均未进入源码包：
+- `signing/`、`keystore.properties`、`*.bak`、自有 `atak-cn.jks` 及口令
+- `app/libs/atak-civ/main.jar`、`android_keystore`（SDK 二进制，重建时自备）
+- `local.properties`、`plugin.properties`
+- `.git/`、`.gradle/`、`build/`、`app/build/`、`.idea/`、`.takdev/aars/`
+- `*.apk`、`*.zip`、`*.iml`、`*.log`、临时素材 `tools/icon_48_96.png`、`tools/icon_preview.png`
+
+## 5. 归档包含项复查（关键件齐全）
+
+- 源码 13 个 `.java`（AddressBook / AtakEmailLifecycle / AtakEmailMapComponent /
+  AtakEmailTool / EmailChatBridge / EmailMapOverlay / EmailPrefs /
+  EmailSettingsReceiver / MailMessage / MailPresets / MailProbe / MailTransport）
+- `AndroidManifest.xml`、`assets/plugin.xml`、`app/build.gradle`、`settings.gradle`、
+  `gradle.properties`、proguard 两份、`README.md`、`docs/DESIGN-0.1.md`
+- Gradle wrapper（`gradlew` / `gradlew.bat` / `gradle-wrapper.jar` / `.properties`）
+- `gradle/takdev/atak-gradle-takdev.jar`、`tools/make_icon.py`、`tools/package-tpp.ps1`
+- 五密度图标（toolbar / 应用图标 / 落点 clear·cyan·blue）
+
+## 6. 归档 APK 反查 dex（本机归档包）
+
+| 字符串/类 | 命中 |
+| --- | --- |
+| EmailMapOverlay | 1 |
+| EmailChatBridge | 5 |
+| AtakEmailLifecycle | 1 |
+| whitelist_only | 1 |
+| install_tag | 1 |
+| verifyFreshInstall | 1 |
+| ic_marker_blue | 1 |
+| readAuthFile | 4 |
+| cleanAuthCode | 1 |
+| imap_last_uid | 1 |
+| AddressBook | 6 |
+
+`assets/plugin.xml`：`<extension type="gov.tak.api.plugin.IPlugin"
+impl="com.atakmap.plugins.atakemail.AtakEmailLifecycle" singleton="true" />`。
+
+## 7. 发行证书重签记录（交付包签名）
+
+交付归档 APK 不走独立重建树的 demo 回落，而是按 APRS 同一套发行密钥重签：
+
+- 密钥库：`D:\Doubao\APRS-IS-Feed-keys\release-keystore.jks`（PKCS12，别名 `aprsfeed`，
+  RSA 3072，10000 天），口令取自仓库根 `keystore.properties`（不入库）。
+- 流程：`zipalign -p -f 4` 对齐 → `apksigner sign`（v1 + v2，v3 / v4 关闭）→
+  `apksigner verify --print-certs` 复核；脚本即工程内 `tools/sign-release.ps1`。
+- 重签后证书：
+  - 主体 `CN=BG6KYT, OU=APRS-IS Feed Plugin, O=love40043-hub, L=Zhengzhou, ST=Henan, C=CN`
+  - SHA-256 `3239fbf56a04d2f49fb8ef6d1d63bb3aeb7e15a533d773ece820f5bee8499318`
+  - SHA-1 `b9b27e2af517d69c983094a14cb7cce02984020b`
+  - MD5 `23f59e14f359e342277d2f268d4c3b81`
+- 重签后产物：`ATAK-Plugin-Email-0.1.0-civ-release.apk`，404,209 字节，
+  SHA-256 `700363d12a9ecdd8920ea64383b1123e2d829373334a9d3ccdc96d3967cc6aed`；
+  `zipalign -c 4` exit 0；v1 / v2 verified true，v3 / v4 false。
+- 该指纹与 APRS-IS Feed 1.4.1 提交包完全一致（同一发行身份）。

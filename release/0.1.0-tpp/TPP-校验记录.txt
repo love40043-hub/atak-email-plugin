@@ -40,7 +40,7 @@ ATAK 邮件插件 0.1.0 — TPP 源码包独立重建校验记录
 | 体积 | 399,407 字节 | 399,339 字节 |
 | versionCode | 1100 | 1100 |
 | versionName | 0.1.0 (1cae607a) - [5.6.0] | 0.1.0 (tpc) - [5.6.0] |
-| 签名证书 | 交付包已重签为发行证书（CN=BG6KYT…，见第 7 节） | 重建树回落 demo（O=WinTec Arrowmaker） |
+| 签名证书 | 交付包已重签为发行证书（CN=<redacted>…，见第 7 节） | 重建树回落 demo（O=WinTec Arrowmaker） |
 
 体积差 68 字节、versionName 标签不同，仅源于版本元数据：本机工程有 git 提交
 `1cae607a`；独立重建目录无 `.git`，VCS 标签回退为 `tpc`。代码、资源一致；
@@ -94,7 +94,7 @@ impl="com.atakmap.plugins.atakemail.AtakEmailLifecycle" singleton="true" />`。
 - 流程：`zipalign -p -f 4` 对齐 → `apksigner sign`（v1 + v2，v3 / v4 关闭）→
   `apksigner verify --print-certs` 复核；脚本即工程内 `tools/sign-release.ps1`。
 - 重签后证书：
-  - 主体 `CN=BG6KYT, OU=APRS-IS Feed Plugin, O=love40043-hub, L=Zhengzhou, ST=Henan, C=CN`
+  - 主体 `CN=<redacted>, OU=APRS-IS Feed Plugin, O=love40043-hub, L=Zhengzhou, ST=Henan, C=CN`
   - SHA-256 `3239fbf56a04d2f49fb8ef6d1d63bb3aeb7e15a533d773ece820f5bee8499318`
   - SHA-1 `b9b27e2af517d69c983094a14cb7cce02984020b`
   - MD5 `23f59e14f359e342277d2f268d4c3b81`

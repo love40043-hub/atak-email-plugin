@@ -387,7 +387,7 @@ public final class MailTransport {
             Map<String, String> id = new HashMap<>();
             id.put("name", "ATAK-Email");
             id.put("version", "0.1.0");
-            id.put("vendor", "BG6KYT");
+            id.put("vendor", "ATAK-Email");
             id.put("contact", userSafe());
             Method idMethod = proto.getClass().getMethod("id", Map.class);
             idMethod.invoke(proto, id);

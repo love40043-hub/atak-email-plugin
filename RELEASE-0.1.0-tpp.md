@@ -34,7 +34,7 @@
 
 - 本机 `clean assembleCivRelease` 通过（约 1m23s，无 error）。
 - `zipalign -c 4` exit 0；`apksigner verify` 通过，v1 + v2 真，v3/v4 未启用。
-- 证书主体 `CN=BG6KYT, OU=APRS-IS Feed Plugin, O=love40043-hub…`（与 APRS-IS Feed 同一发行证书），
+- 证书主体 `CN=<redacted>, OU=APRS-IS Feed Plugin, O=love40043-hub…`（与 APRS-IS Feed 同一发行证书），
   SHA-256 `3239fbf56a04d2f49fb8ef6d1d63bb3aeb7e15a533d773ece820f5bee8499318`。
 - APK 404,209 字节，SHA-256
   `700363d12a9ecdd8920ea64383b1123e2d829373334a9d3ccdc96d3967cc6aed`。

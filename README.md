@@ -96,7 +96,7 @@ keystore.properties                                 # 口令与路径（仓库�
 TAK.gov 白名单登记用证书指纹：
 
 ```
-证书主体  CN=BG6KYT, OU=APRS-IS Feed Plugin, O=love40043-hub, L=Zhengzhou, ST=Henan, C=CN
+证书主体  CN=<redacted>, OU=APRS-IS Feed Plugin, O=love40043-hub, L=Zhengzhou, ST=Henan, C=CN
 SHA-256   32:39:FB:F5:6A:04:D2:F4:9F:B8:EF:6D:1D:63:BB:3A:EB:7E:15:A5:33:D7:73:EC:E8:20:F5:BE:E8:49:93:18
 SHA-1     B9:B2:7E:2A:F5:17:D6:9C:98:30:94:A1:4C:B7:CC:E0:29:84:02:0B
 ```

@@ -7,7 +7,7 @@ ATAK 邮件插件 0.1.0 — 发行版签名信息（提交 TAK.gov / TPP 插件�
 产物            ATAK-Plugin-Email-0.1.0-civ-release.apk
 源码归档        ATAK-Email-Plugin-0.1.0-civ-5.6.0-source-clean.zip
 
-证书主体        CN=BG6KYT, OU=APRS-IS Feed Plugin, O=love40043-hub, L=Zhengzhou, ST=Henan, C=CN
+证书主体        CN=<redacted>, OU=APRS-IS Feed Plugin, O=love40043-hub, L=Zhengzhou, ST=Henan, C=CN
 密钥库          D:\Doubao\APRS-IS-Feed-keys\release-keystore.jks（PKCS12，别名 aprsfeed，RSA 3072，10000 天）
 指纹口令        见仓库根 keystore.properties（不入库；请与 jks 一起离线备份）
 

@@ -175,7 +175,7 @@ multipart/alternative
   "v": 1,
   "id": "a1b2c3d4-...",
   "from": "a@example.com",
-  "callsign": "BG6KYT",
+  "callsign": "N0CALL",
   "team": "Cyan",
   "to": ["b@example.com"],
   "type": "chat",
@@ -224,7 +224,7 @@ multipart/alternative
 ### 4.4 text/plain 正文格式
 
 ```
-[BG6KYT] 我已到达预定位置，天气转差，准备下撤。
+[N0CALL] 我已到达预定位置，天气转差，准备下撤。
 
 位置: 34.746000, 113.625000
 地图: https://www.openstreetmap.org/?mlat=34.746000&mlon=113.625000#map=15/34.746000/113.625000
@@ -302,7 +302,7 @@ CoT 的 `point` 用 WGS84，ATAK 直接落点，插件不需要做任何地图�
 │   单封字数上限  [2000]             │
 │                                    │
 │  邮件地址簿                    [+] │
-│   BG6KYT   a@example.com      [>]  │
+│   N0CALL   a@example.com      [>]  │
 │   张三     c@example.com      [>]  │
 └────────────────────────────────────┘
 ```
@@ -369,7 +369,7 @@ SMTP 与 IMAP 是两套独立配置，用分段按钮切换填写，不支持"�
 ```
 {
   "contacts": [
-    { "uid": "ANDROID-3524...", "email": "a@example.com", "callsign": "BG6KYT", "source": "atak" },
+    { "uid": "ANDROID-3524...", "email": "a@example.com", "callsign": "N0CALL", "source": "atak" },
     { "uid": "mail:9f86d081...", "email": "c@example.com", "callsign": "张三", "source": "manual" }
   ]
 }
